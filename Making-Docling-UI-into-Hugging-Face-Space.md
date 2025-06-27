@@ -88,3 +88,102 @@ Now, whenever you push changes to the `main` branch of your `docking-serve` GitH
 This setup provides a robust and automated way to manage your Hugging Face Space content from your dedicated GitHub repository.
 
 
+It looks like you're still hitting a similar issue, but this time the rejection is explicitly for "binary files" (specifically `.png` and `.pdf`) rather than just "files larger than 10 MiB." Hugging Face, like many Git hosting services, uses pre-receive hooks to enforce certain best practices for repository size and content, particularly for large binary files. The recommended solution remains the same: **Git Large File Storage (Git LFS)**.
+
+Even if `docking-serve` is a separate GitHub repo, if it contains these binary files *and you haven't configured Git LFS for them*, you'll encounter this error when pushing to Hugging Face. Hugging Face's infrastructure is designed to work well with Git LFS for assets like images, PDFs, models, and datasets.
+
+Here's a detailed guide to fix this using Git LFS:
+
+**Understanding Git LFS**
+
+Git LFS replaces large files in your Git repository with small pointer files. When you clone or pull, Git LFS downloads the actual large files from a separate LFS server. Hugging Face's infrastructure supports this seamlessly.
+
+**Steps to Implement Git LFS and Push Successfully**
+
+You'll need to do this from the *local clone* of the repository that contains these offending files (likely your `docling-serve` repository, or whichever local repo you're currently trying to push from).
+
+1.  **Install Git LFS (if you haven't already):**
+    If you don't have Git LFS installed on your system, you need to do that first.
+
+      * **macOS (using Homebrew):**
+        ```bash
+        brew install git-lfs
+        ```
+      * **Windows (using Chocolatey):**
+        ```bash
+        choco install git-lfs
+        ```
+      * **Linux (using apt):**
+        ```bash
+        curl -s https://packagecloud.io/install/repositories/github/git-lfs/script.deb.sh | sudo bash
+        sudo apt-get install git-lfs
+        ```
+      * **Other (or manual):** Visit [https://git-lfs.github.com/](https://git-lfs.github.com/) for download links and instructions.
+
+    After installation, initialize Git LFS for your user:
+
+    ```bash
+    git lfs install
+    ```
+
+2.  **Navigate to your Repository:**
+    Make sure you are in the root directory of the `docling-serve` (or relevant) Git repository that contains the `img/` and `tests/` folders.
+
+    ```bash
+    cd path/to/your/docling-serve-repo
+    ```
+
+3.  **Track the Binary Files with Git LFS:**
+    You need to tell Git LFS which file types to track. The `git lfs track` command creates or updates a `.gitattributes` file in your repository, which Git uses to know which files are handled by LFS.
+
+    Based on your error message, you need to track `.png` and `.pdf` files.
+
+    ```bash
+    git lfs track "*.png"
+    git lfs track "*.pdf"
+    ```
+
+    This command adds entries like `*.png filter=lfs diff=lfs merge=lfs -text` to your `.gitattributes` file.
+
+4.  **Add `.gitattributes` to Git (Commit it\!):**
+    The `.gitattributes` file is crucial because it tells Git (and Hugging Face) how to handle these files. You *must* commit this file.
+
+    ```bash
+    git add .gitattributes
+    ```
+
+5.  **Re-add the Offending Files (Crucial Step for Existing Files):**
+    If the large files were *already* committed to Git *before* you configured LFS, their history still contains the large binary data. You need to re-add them so Git LFS can process them.
+
+    ```bash
+    git add img/ui-output.png
+    git add tests/2206.01062v1.pdf
+    git add tests/2408.09869v5.pdf
+    # Add any other new or existing large files that were rejected
+    ```
+
+    *Self-correction/Pro Tip:* If you have *many* such files, or if they are scattered, you can re-add them by staging them again: `git add .` (if you want to stage all changes) or use a specific path to re-stage all files within a directory after LFS tracking is set up.
+
+6.  **Commit Your Changes:**
+    Commit the `.gitattributes` file and the re-added binary files.
+
+    ```bash
+    git commit -m "Configure Git LFS for binary files and re-track existing ones"
+    ```
+
+7.  **Push to Hugging Face Space:**
+    Now, when you push, Git LFS will intercept the large files and upload them to Hugging Face's LFS storage, while Git commits only the small pointer files.
+
+    ```bash
+    git push origin main
+    ```
+
+    (Or `git push space main` if you named your Hugging Face remote `space` as in the previous suggestion).
+
+**Why This Happens and Why LFS is the Solution:**
+
+  * **Git's Design:** Git is optimized for tracking changes in text-based code. Large binary files, when committed directly, bloat the repository history, making cloning, pushing, and pulling slow and inefficient.
+  * **Hugging Face's Restrictions:** Hugging Face Spaces have limits on direct binary file size in the main Git repository to maintain performance and manage storage efficiently. They strongly encourage LFS for such assets.
+  * **The Error "binary files":** This is a specific check on the *type* of file, not just its size, indicating that Hugging Face wants these non-text files handled by LFS. The previous "larger than 10 MiB" was a more general size check.
+
+By following these steps, you should successfully push your `docling-serve` repository, including the binary assets, to your Hugging Face Space.
